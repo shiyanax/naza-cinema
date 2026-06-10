@@ -4,7 +4,7 @@ import Search from './components/Search.jsx'
 import Spinner from './components/Spinner.jsx'
 import MovieCard from './components/MovieCard.jsx'
 import Navbar from './components/Navbar.jsx'
-import { Calendar, ChevronLeft, ChevronRight, Globe, Star } from 'lucide-react'
+import { Calendar, ChevronLeft, ChevronRight, Globe, Play, Star, X } from 'lucide-react'
 import { useDebounce } from 'react-use'
 import { getTrendingMovies, updateSearchCount } from './appwrite.js'
 import MoviePage from './pages/MoviePage.jsx'
@@ -22,6 +22,52 @@ const API_OPTIONS = {
   }
 }
 
+const sortTrailerCandidates = (videos = []) => {
+  return [...videos].sort((firstVideo, secondVideo) => {
+    if (Boolean(secondVideo.official) !== Boolean(firstVideo.official)) {
+      return Number(Boolean(secondVideo.official)) - Number(Boolean(firstVideo.official))
+    }
+
+    const firstName = firstVideo.name?.toLowerCase() || ''
+    const secondName = secondVideo.name?.toLowerCase() || ''
+    const firstOfficialName = firstName.includes('official trailer')
+    const secondOfficialName = secondName.includes('official trailer')
+
+    if (secondOfficialName !== firstOfficialName) {
+      return Number(secondOfficialName) - Number(firstOfficialName)
+    }
+
+    return new Date(secondVideo.published_at || 0) - new Date(firstVideo.published_at || 0)
+  })
+}
+
+const pickBestTrailer = (videos = []) => {
+  const youtubeVideos = sortTrailerCandidates(
+    videos.filter((video) => video.site?.toLowerCase() === 'youtube' && video.key)
+  )
+
+  const findByType = (type) =>
+    youtubeVideos.find((video) => video.type?.toLowerCase() === type)
+
+  return (
+    youtubeVideos.find(
+      (video) =>
+        video.type?.toLowerCase() === 'trailer' &&
+        video.official === true
+    ) ||
+    youtubeVideos.find(
+      (video) =>
+        video.type?.toLowerCase() === 'trailer' &&
+        video.name?.toLowerCase().includes('official trailer')
+    ) ||
+    findByType('trailer') ||
+    findByType('teaser') ||
+    findByType('clip') ||
+    youtubeVideos[0] ||
+    null
+  )
+}
+
 const App = () => {
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
@@ -34,6 +80,8 @@ const App = () => {
   const [trendingMovies, setTrendingMovies] = useState([])
   const [heroMovies, setHeroMovies] = useState([])
   const [activeHeroIndex, setActiveHeroIndex] = useState(0)
+  const [trailerUrl, setTrailerUrl] = useState(null)
+  const [trailerError, setTrailerError] = useState('')
   // Debounce the search term to prevent making too many API requests
   // by waiting for the user to stop typing for 500ms
   useDebounce(() => setDebouncedSearchTerm(searchTerm), 500, [searchTerm])
@@ -102,14 +150,16 @@ const App = () => {
       }
 
       const data = await response.json();
+      const videos = data.results || []
+      const selectedVideo = pickBestTrailer(videos)
 
-      const trailer =
-        data.results.find(
-          (video) => video.site === "YouTube" && video.type === "Trailer"
-        ) ||
-        data.results.find((video) => video.site === "YouTube");
+      console.log("Trailer lookup movie id:", movieId);
+      console.log("Trailer lookup videos:", videos);
+      console.log("Selected trailer video:", selectedVideo);
 
-      return trailer ? trailer.key : null;
+      return selectedVideo
+        ? `https://www.youtube.com/embed/${selectedVideo.key}?autoplay=1`
+        : null;
     } catch (error) {
       console.log("Error fetching trailer:", error);
       return null;
@@ -155,6 +205,22 @@ const App = () => {
     setActiveHeroIndex((prevIndex) =>
       prevIndex === heroMovies.length - 1 ? 0 : prevIndex + 1
     )
+  }
+
+  const handleWatchTrailer = async (movieId) => {
+    setTrailerError('')
+
+    const trailerEmbedUrl = await fetchMovieTrailer(movieId)
+
+    if (trailerEmbedUrl) {
+      setTrailerUrl(trailerEmbedUrl)
+    } else {
+      setTrailerError('Trailer is not available for this movie.')
+    }
+  }
+
+  const closeTrailer = () => {
+    setTrailerUrl(null)
   }
 
   useEffect(() => {
@@ -307,6 +373,14 @@ const App = () => {
                         <li key={movie.$id}>
                           <p>{index + 1}</p>
                           <img src={movie.poster_url} alt={movie.title} />
+                          <button
+                            type="button"
+                            className="card-trailer-button trending-trailer-button"
+                            onClick={() => handleWatchTrailer(movie.movie_id)}
+                          >
+                            <Play size={15} strokeWidth={2} />
+                            Watch Trailer
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -323,7 +397,11 @@ const App = () => {
                   ) : (
                     <ul>
                       {movieList.map((movie) => (
-                        <MovieCard key={movie.id} movie={movie} />
+                        <MovieCard
+                          key={movie.id}
+                          movie={movie}
+                          onWatchTrailer={handleWatchTrailer}
+                        />
                       ))}
                     </ul>
                   )}
@@ -339,6 +417,47 @@ const App = () => {
         />
         <Route path="/login" element={<LoginPage />} />
       </Routes>
+
+      {trailerUrl && (
+        <div className="trailer-overlay" onClick={closeTrailer}>
+          <button
+            type="button"
+            className="trailer-close"
+            onClick={closeTrailer}
+            aria-label="Close trailer"
+          >
+            <X size={22} strokeWidth={2.2} />
+          </button>
+
+          <div className="trailer-player" onClick={(event) => event.stopPropagation()}>
+            <iframe
+              src={trailerUrl}
+              title="Movie Trailer"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              className="trailer-iframe"
+            />
+          </div>
+        </div>
+      )}
+
+      {trailerError && (
+        <div className="access-modal-overlay" onClick={() => setTrailerError('')}>
+          <div className="access-modal" onClick={(event) => event.stopPropagation()}>
+            <button
+              type="button"
+              className="access-modal-close"
+              onClick={() => setTrailerError('')}
+              aria-label="Close trailer message"
+            >
+              <X size={20} strokeWidth={2.2} />
+            </button>
+
+            <h2>Trailer Unavailable</h2>
+            <p>{trailerError}</p>
+          </div>
+        </div>
+      )}
     </Router>
   )
 }

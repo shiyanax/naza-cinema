@@ -81,13 +81,13 @@ const MoviePage = ({ fetchMovieTrailer }) => {
   }
 
   const handleWatchTrailer = async () => {
-    const trailerKey = await fetchMovieTrailer(id)
+    const trailerEmbedUrl = await fetchMovieTrailer(id)
 
-    if (trailerKey) {
-      setTrailerUrl(`https://www.youtube.com/embed/${trailerKey}`)
+    if (trailerEmbedUrl) {
+      setTrailerUrl(trailerEmbedUrl)
       setTrailerError("")
     } else {
-      setTrailerError("No trailer found for this movie.")
+      setTrailerError("Trailer is not available for this movie.")
     }
   }
 

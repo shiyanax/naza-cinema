@@ -291,6 +291,14 @@
     }
   }
 
+  .card-trailer-button {
+    @apply mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-light-100/20 bg-light-100/10 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-light-100/20;
+  }
+
+  .trending-trailer-button {
+    @apply mt-3 w-[127px] text-xs;
+  }
+
   .movie-page {
     @apply relative min-h-screen;
 

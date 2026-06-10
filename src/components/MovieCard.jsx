@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
-import { Calendar, Globe, Star } from 'lucide-react'
+import { Calendar, Globe, Play, Star } from 'lucide-react'
 
-const MovieCard = ({ movie }) => {
+const MovieCard = ({ movie, onWatchTrailer }) => {
   // Destructure the movie object so we can use these values directly
   const {
     id,
@@ -11,6 +11,12 @@ const MovieCard = ({ movie }) => {
     release_date,
     original_language,
   } = movie;
+
+  const handleWatchTrailer = (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    onWatchTrailer?.(id)
+  }
 
   return (
     <Link to={`/movie/${id}`} className="block">
@@ -54,6 +60,15 @@ const MovieCard = ({ movie }) => {
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            className="card-trailer-button"
+            onClick={handleWatchTrailer}
+          >
+            <Play size={15} strokeWidth={2} />
+            Watch Trailer
+          </button>
         </div>
       </div>
     </Link>
